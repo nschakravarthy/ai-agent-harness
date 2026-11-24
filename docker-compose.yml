@@ -1,0 +1,140 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      # Set by `make up` to re-run the tests on an unchanged source tree. Left
+      # unset by a plain `docker compose up --build`, which reuses a cached pass.
+      args:
+        - TEST_RUN_ID
+        # tests/ is empty for now, so the Dockerfile's test gate is switched
+        # off. The image records "SKIPPED" in /code/.docker-test-result.
+        # Remove this line once tests/run_in_docker_build.sh exists.
+        - SKIP_TESTS=1
+    # Secrets are injected at run time, never baked into the image -
+    # .dockerignore keeps .env out of the build context, so the key exists
+    # only in the running container's environment.
+    #
+    # The valueless form is deliberate: Compose fills it from ./.env (or the
+    # shell), and when neither sets it the variable is left unset rather than
+    # passed as "". An unset key makes the Anthropic SDK fail with a clear
+    # "api_key must be set"; an empty one would reach the API and 401. It also
+    # keeps `docker compose up` working with no .env, which `env_file` would
+    # break on this Compose version (`required: false` needs v2.24+).
+    #
+    # SECRET_KEY uses the same form, so `docker compose up -d postgres-db` still
+    # works with no .env. The backend itself refuses to start without the key.
+    environment:
+      - ANTHROPIC_API_KEY
+      - SECRET_KEY
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+    networks:
+      - backend-network
+    # python rather than curl: the slim base image has no curl, and adding
+    # one just for a healthcheck grows the production image.
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://localhost:8000/api/v1/", timeout=3)
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  # The tiers that need live services, against this stack rather than the
+  # loopback services the full suite uses during `docker build` - see
+  # Dockerfile stage 3:
+  #
+  #   docker compose run --rm tests
+  #
+  # It sits behind a profile so `docker compose up` does not start it.
+  tests:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: test
+    profiles:
+      - test
+    environment:
+      # Integration tests talk to Postgres directly; tests/conftest.py points
+      # them at a database of its own, never at testdb.
+      - DB_SERVER=postgres-db
+      - DB_PORT=5432
+      - DB_USER=testadmin
+      - DB_PASSWORD=test1234
+      # e2e tests only know a URL - this is the backend service on the
+      # compose network.
+      - E2E_BASE_URL=http://backend:8000
+      # In CI a missing service is a broken pipeline, not a reason to skip.
+      - TESTS_REQUIRE_SERVICES=1
+    depends_on:
+      postgres-db:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    networks:
+      - backend-network
+    
+  frontend:
+    image: node:20-alpine
+    # No container_name, for the same reason as postgres-db below.
+    working_dir: /app
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    environment:
+      # Point the Vite dev proxy at the backend service on the compose network
+      - VITE_API_TARGET=http://backend:8000
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on:
+      - backend
+    networks:
+      - backend-network
+
+  postgres-db:
+    image: postgres:15-alpine
+    # No container_name: it forces a globally-unique name and collides with the
+    # postgres-db of other compose projects. Compose scopes the default name to
+    # this project instead.
+    environment:
+      - POSTGRES_DB=testdb
+      - POSTGRES_USER=testadmin
+      - POSTGRES_PASSWORD=test1234
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - backend-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U testadmin -d testdb"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+  
+  # nginx:
+  #   image: nginx:alpine
+  #   container_name: nginx-proxy
+  #   ports:
+  #     - "80:80"
+  #   volumes:
+  #     - ./nginx.conf:/etc/nginx/conf.d/default.conf
+  #   depends_on:
+  #     - backend
+  #   networks:
+  #     - backend-network
+  
+networks:
+  backend-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
