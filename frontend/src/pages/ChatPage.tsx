@@ -33,8 +33,10 @@ export default function ChatPage() {
         thread={chats.active}
         pending={chats.isPending}
         notice={chats.loadError}
+        email={session!.email}
         onSend={chats.send}
         onRetry={chats.retry}
+        onNewChat={chats.newChat}
         onOpenSidebar={() => setSidebarOpen(true)}
       />
     </div>

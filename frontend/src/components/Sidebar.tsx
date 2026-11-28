@@ -1,4 +1,6 @@
 import type { Thread } from "../types";
+import BotMark from "./BotMark";
+import { CloseIcon, LogoutIcon, PlusIcon } from "./Icons";
 
 interface Props {
   email: string;
@@ -40,11 +42,11 @@ export default function Sidebar({
     <aside className="sidebar">
       <div className="sidebar-top">
         <div className="brand">
-          <span className="brand-mark" aria-hidden>O</span>
+          <BotMark size={34} />
           <span>Otto</span>
         </div>
         <button className="btn-new" onClick={onNewChat}>
-          <span aria-hidden>＋</span> New chat
+          <PlusIcon /> New chat
         </button>
       </div>
 
@@ -65,7 +67,7 @@ export default function Sidebar({
                     title="Delete chat"
                     onClick={() => onDelete(t.id)}
                   >
-                    ×
+                    <CloseIcon />
                   </button>
                 </li>
               ))}
@@ -75,11 +77,14 @@ export default function Sidebar({
       </nav>
 
       <div className="sidebar-bottom">
+        <span className="avatar user-avatar" aria-hidden>
+          {email.trim().charAt(0).toUpperCase() || "?"}
+        </span>
         <span className="user-email" title={email}>
           {email}
         </span>
-        <button className="btn-ghost" onClick={onLogout}>
-          Log out
+        <button className="btn-round sm" onClick={onLogout} aria-label="Log out" title="Log out">
+          <LogoutIcon />
         </button>
       </div>
     </aside>

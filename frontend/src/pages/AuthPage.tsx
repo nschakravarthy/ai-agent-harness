@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
+import BotMark from "../components/BotMark";
 import { useAuth } from "../context/AuthContext";
 
 type Mode = "login" | "register";
@@ -40,12 +41,23 @@ export default function AuthPage() {
   return (
     <main className="auth">
       <form className="auth-card" onSubmit={onSubmit} noValidate={false}>
-        <div className="brand">
-          <span className="brand-mark" aria-hidden>O</span>
-          <span>Otto</span>
+        <div className="auth-hero">
+          <BotMark size={96} badge blink />
         </div>
-        <h1>{isRegister ? "Create an account" : "Welcome back"}</h1>
-        <p className="muted">{isRegister ? "Sign up to start chatting." : "Log in to continue."}</p>
+        <h1>
+          {isRegister ? (
+            <>
+              Meet <span className="grad-text">Otto</span>
+            </>
+          ) : (
+            <>
+              Welcome <span className="grad-text">back</span>
+            </>
+          )}
+        </h1>
+        <p className="muted">
+          {isRegister ? "Create an account to start chatting." : "Log in to pick up where you left off."}
+        </p>
 
         <label>
           Email
