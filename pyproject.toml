@@ -103,3 +103,18 @@ exclude_lines = [
     "if TYPE_CHECKING:",
     "raise NotImplementedError",
 ]
+
+# ── Type checking ────────────────────────────────────────────────────────
+# The Dockerfile runs bare `mypy`, so the targets live here.
+[tool.mypy]
+files = ["api", "harness"]
+python_version = "3.12"
+# Understands BaseSettings: fields are read from the environment, so
+# `Settings()` with no arguments is valid.
+plugins = ["pydantic.mypy"]
+# `api` and `harness` are namespace packages (no __init__.py in api).
+namespace_packages = true
+explicit_package_bases = true
+ignore_missing_imports = true
+warn_unused_ignores = true
+warn_redundant_casts = true
