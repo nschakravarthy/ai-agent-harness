@@ -3,6 +3,7 @@ import uuid as uuid_pkg
 from fastapi import Depends, Header, HTTPException, Request
 from fastapi.routing import APIRouter
 from sqlalchemy import select
+from sqlmodel import col
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from api.conversation.models import Session
@@ -24,9 +25,9 @@ async def owns_session(session: AsyncSession,
     One answer for both cases on purpose: a caller must not be able to tell
     another user's session from one that does not exist.
     """
-    statement = select(Session.session_id).where(
-        Session.session_id == session_id,
-        Session.user_uuid == user_uuid,
+    statement = select(col(Session.session_id)).where(
+        col(Session.session_id) == session_id,
+        col(Session.user_uuid) == user_uuid,
     )
     return (await session.execute(statement)).scalar_one_or_none() is not None
 

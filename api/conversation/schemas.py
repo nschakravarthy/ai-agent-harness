@@ -1,6 +1,3 @@
-import uuid as uuid_pkg
-from datetime import datetime
-
 from pydantic import BaseModel
 
 class SessionResponse(BaseModel):

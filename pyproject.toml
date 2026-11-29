@@ -91,6 +91,19 @@ filterwarnings = [
     "ignore::DeprecationWarning:sqlalchemy.*",
 ]
 
+[tool.mypy]
+python_version = "3.12"
+files = ["api", "harness"]
+# `api` and `harness` are namespace packages (no __init__.py), so mypy has to
+# be told the repo root is the package base; otherwise api/core/models.py and
+# api/conversation/models.py both look like a top-level `models`.
+explicit_package_bases = true
+# Lets mypy see that pydantic-settings fills Settings fields from the
+# environment, instead of treating SECRET_KEY as a required constructor arg.
+plugins = ["pydantic.mypy"]
+warn_unused_ignores = true
+warn_redundant_casts = true
+
 [tool.coverage.run]
 branch = true
 source = ["api", "harness"]

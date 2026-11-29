@@ -7,10 +7,6 @@ services:
       # unset by a plain `docker compose up --build`, which reuses a cached pass.
       args:
         - TEST_RUN_ID
-        # tests/ is empty for now, so the Dockerfile's test gate is switched
-        # off. The image records "SKIPPED" in /code/.docker-test-result.
-        # Remove this line once tests/run_in_docker_build.sh exists.
-        - SKIP_TESTS=1
     # Secrets are injected at run time, never baked into the image -
     # .dockerignore keeps .env out of the build context, so the key exists
     # only in the running container's environment.

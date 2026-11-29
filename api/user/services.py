@@ -1,5 +1,6 @@
 from fastapi import HTTPException
 from sqlalchemy import select
+from sqlmodel import col
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from api.user.models import User
@@ -10,7 +11,7 @@ async def create_user(data: UserCreate, session: AsyncSession):
     statement = select(
         User
     ).where(
-        User.email == data.email
+        col(User.email) == data.email
     )
     results = await session.execute(statement=statement)
     db_user = results.scalar_one_or_none()
@@ -33,7 +34,7 @@ async def login_user(data: UserCreate, session: AsyncSession):
     statement = select(
         User
     ).where(
-        User.email == data.email
+        col(User.email) == data.email
     )
     results = await session.execute(statement=statement)
     db_user = results.scalar_one_or_none()

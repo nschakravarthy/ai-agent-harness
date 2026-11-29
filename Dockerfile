@@ -2,10 +2,9 @@
 # them; stage 4 copies a file out of stage 3, which is what forces the build
 # to go through it. There is no way to reach the runtime image around it.
 #
-# Every tier runs here. `docker build` has no compose network, so stage 3
-# installs Postgres and tests/run_in_docker_build.sh starts it and the API
-# server on loopback for the length of the test step. None of that reaches the
-# production image, which is built from stage 2.
+# Stage 3 runs `ruff check .`, `mypy` and then `pytest tests`. It also installs
+# Postgres for the integration tier (`docker build` has no compose network);
+# none of that reaches the production image, which is built from stage 2.
 
 # -------- Stage 1: Resolve dependencies with Poetry --------
 FROM python:3.12-slim AS builder
@@ -77,11 +76,16 @@ ARG SKIP_TESTS=0
 # A new value re-runs the tests on an unchanged source tree. `make up` sets it.
 ARG TEST_RUN_ID=
 
+# Lint first (cheap, fails fast), then type-check (targets and settings in
+# [tool.mypy] in pyproject.toml), then every test under tests/. Any one
+# failing fails the build.
 RUN mkdir -p /test-report && \
     if [ "$SKIP_TESTS" = "1" ]; then \
         echo "SKIPPED via --build-arg SKIP_TESTS=1" > /test-report/result; \
     else \
-        sh tests/run_in_docker_build.sh --junitxml=/test-report/junit.xml && \
+        ruff check . && \
+        mypy && \
+        pytest tests --junitxml=/test-report/junit.xml && \
         echo "PASSED" > /test-report/result; \
     fi
 

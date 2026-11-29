@@ -62,7 +62,7 @@ def create_token_session_id(data: dict):
 def verify_token(token: str):
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-        user_id: str = payload.get("user_id")
+        user_id: str | None = payload.get("user_id")
         token_type: str = payload.get("type", "access")  # Default to access if not specified
         if user_id is None:
             return None
