@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, TYPE_CHECKING
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -9,6 +9,9 @@ from pydantic import BaseModel, ConfigDict, Field
 Role = Literal["user", "assistant", "system"]
 
 # Blocks: Building blocks of a message
+
+if TYPE_CHECKING:
+    from harness.providers.base import ProviderResponse
 
 class BlockBase(BaseModel):
     """
@@ -72,6 +75,24 @@ class Message(BaseModel):
         # A tool result rides on the "user" role. The adapter remaps it for
         # providers that use a dedicated "tool" role, or no role at all.
         return cls(role="user", blocks=[result])
+    
+    @classmethod
+    def from_assistant_response(cls, response: ProviderResponse) -> Message:
+        """The one place a transient reply becomes durable history.
+
+        A turn carries tool calls or a final answer, so this picks a branch
+        rather than merging them. Several calls in one turn become several
+        blocks in one message, which is how both providers expect them back.
+        """
+        blocks: list[Block] = []
+        if response.tool_calls:
+            for ref in response.tool_calls:
+                blocks.append(
+                    ToolCall(id=ref.id, name=ref.name, args=dict(ref.args))
+                )
+        else:
+            blocks.append(TextBlock(text=response.text or ""))
+        return cls(role="assistant", blocks=blocks)
 
 # Transcript - One full conversation
 class Transcript(BaseModel):
