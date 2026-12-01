@@ -1,7 +1,7 @@
 """Test tiers, marked automatically by directory.
 
-    tests/unit/         no network, no database, no filesystem
-    tests/integration/  real database, stubbed provider
+    tests/unit/         one module at a time, nothing external
+    tests/integration/  several components together; may need a database
     tests/e2e/          real HTTP against a running server
 
 So `pytest -m unit` is the fast loop before every commit, and the slower
