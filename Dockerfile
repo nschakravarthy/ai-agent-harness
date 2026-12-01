@@ -78,14 +78,19 @@ ARG TEST_RUN_ID=
 
 # Lint first (cheap, fails fast), then type-check (targets and settings in
 # [tool.mypy] in pyproject.toml), then every test under tests/. Any one
-# failing fails the build.
+# failing fails the build. After pytest, pass or fail, print how many tests
+# ran and from which files (xunit1 is the report format that records files).
+# BuildKit folds RUN output away on success; `--progress=plain` shows it.
 RUN mkdir -p /test-report && \
     if [ "$SKIP_TESTS" = "1" ]; then \
         echo "SKIPPED via --build-arg SKIP_TESTS=1" > /test-report/result; \
     else \
         ruff check . && \
         mypy && \
-        pytest tests --junitxml=/test-report/junit.xml && \
+        { pytest tests -o junit_family=xunit1 --junitxml=/test-report/junit.xml; \
+          rc=$?; \
+          python scripts/junit_summary.py /test-report/junit.xml || true; \
+          [ "$rc" -eq 0 ]; } && \
         echo "PASSED" > /test-report/result; \
     fi
 
