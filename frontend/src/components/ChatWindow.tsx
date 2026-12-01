@@ -15,14 +15,6 @@ interface Props {
   onOpenSidebar: () => void;
 }
 
-// Starters fill the composer rather than send, so they can be edited first.
-const SUGGESTIONS = [
-  "What can you help me with?",
-  "Draft a short status update",
-  "Explain this step by step",
-  "Brainstorm a few ideas",
-];
-
 const timeOf = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
 export default function ChatWindow({
@@ -72,11 +64,6 @@ export default function ChatWindow({
     }
   }
 
-  function applySuggestion(text: string) {
-    setDraft(text);
-    inputRef.current?.focus();
-  }
-
   async function copy(id: string, text: string) {
     try {
       await navigator.clipboard.writeText(text);
@@ -113,13 +100,6 @@ export default function ChatWindow({
             <h2>
               How can I <span className="grad-text">help you</span> today?
             </h2>
-            <div className="chips">
-              {SUGGESTIONS.map((s) => (
-                <button key={s} type="button" className="chip" onClick={() => applySuggestion(s)}>
-                  {s}
-                </button>
-              ))}
-            </div>
           </div>
         ) : (
           messages.map((m) => (

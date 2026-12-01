@@ -240,14 +240,6 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
   margin: 0; font-size: clamp(2rem, 4.5vw, 3rem); line-height: 1.12;
   letter-spacing: -0.03em; font-weight: 700; max-width: 12ch;
 }
-.chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; max-width: 620px; }
-.chip {
-  padding: 9px 16px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--surface); font-size: 0.88rem; color: var(--fg-muted);
-  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
-}
-.chip:hover { background: var(--surface-solid); color: var(--fg); transform: translateY(-1px); }
 
 .msg { display: flex; align-items: flex-start; gap: 10px; }
 .msg.user { flex-direction: row-reverse; }
@@ -336,9 +328,4 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
   .msg .avatar { display: none; }
   .composer-strip { display: none; }
   .composer { padding: 1.5px; }
-  .chips {
-    flex-wrap: nowrap; justify-content: flex-start; max-width: 100%;
-    overflow-x: auto; padding: 2px 4px 6px; scrollbar-width: none;
-  }
-  .chip { flex-shrink: 0; }
 }
