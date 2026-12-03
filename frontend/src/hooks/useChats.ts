@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createSession, fetchMessages, fetchSessions, sendMessage } from "../api/chat";
-import { threadStore } from "../storage";
-import type { ChatMessage, SessionSummary, Thread } from "../types";
+import { folderStore, hiddenStore, threadStore } from "../storage";
+import type { ChatMessage, Folder, SessionSummary, Thread } from "../types";
 
 const uid = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -24,11 +24,15 @@ const NO_REPLY = "(The server accepted the message but returned no reply.)";
  * does not list survives only if the server could not have it yet — never
  * sent, still sending, or a first turn that failed, which stores nothing. One
  * that already has a reply but is not listed is stale, and is dropped.
+ *
+ * Sessions the user deleted (`hidden`) are skipped: the server still has them.
+ * The folder a chat is filed in exists only here, so it is carried over.
  */
-function mergeSessions(local: Thread[], sessions: SessionSummary[]): Thread[] {
+function mergeSessions(local: Thread[], sessions: SessionSummary[], hidden: Set<string>): Thread[] {
   const bySession = new Map(local.filter((t) => t.sessionId).map((t) => [t.sessionId, t]));
   const listed = new Set(sessions.map((s) => s.session_id));
-  const fromServer = sessions.map((s): Thread => {
+  const visible = sessions.filter((s) => !hidden.has(s.session_id));
+  const fromServer = visible.map((s): Thread => {
     const cached = bySession.get(s.session_id);
     return {
       id: cached?.id ?? s.session_id,
@@ -37,6 +41,7 @@ function mergeSessions(local: Thread[], sessions: SessionSummary[]): Thread[] {
       messages: cached?.messages ?? [],
       createdAt: Date.parse(s.created_at),
       updatedAt: Math.max(Date.parse(s.updated_at), cached?.updatedAt ?? 0),
+      folderId: cached?.folderId ?? null,
     };
   });
   const localOnly = local.filter(
@@ -67,6 +72,24 @@ export function useChats(userId: string) {
   // Sessions whose history has been fetched since this page opened. A ref, not
   // state: nothing renders from it, and it must not trigger a refetch.
   const fetched = useRef<Set<string>>(new Set());
+  const [folders, setFolders] = useState<Folder[]>(() => folderStore.load(userId));
+  // Deleted sessions. A ref: nothing renders from it, it only filters merges.
+  const hidden = useRef<Set<string>>(new Set(hiddenStore.load(userId)));
+  // Threads deleted before their session existed (first turn still in flight):
+  // their session id is hidden as soon as it is known.
+  const deletedLocal = useRef<Set<string>>(new Set());
+
+  const hide = useCallback(
+    (sessionId: string) => {
+      hidden.current.add(sessionId);
+      hiddenStore.save(userId, [...hidden.current]);
+    },
+    [userId],
+  );
+
+  useEffect(() => {
+    folderStore.save(userId, folders);
+  }, [userId, folders]);
 
   // Persist every change. The page is keyed by userId (see App.tsx), so this
   // hook never sees one user's threads under another user's id.
@@ -81,7 +104,7 @@ export function useChats(userId: string) {
     let cancelled = false;
     fetchSessions()
       .then((sessions) => {
-        if (!cancelled) setThreads((ts) => mergeSessions(ts, sessions));
+        if (!cancelled) setThreads((ts) => mergeSessions(ts, sessions, hidden.current));
       })
       .catch((err: Error) => {
         if (!cancelled) setLoadError(err.message);
@@ -147,6 +170,7 @@ export function useChats(userId: string) {
         if (!sessionId) {
           sessionId = (await createSession()).session_id;
           const sid = sessionId;
+          if (deletedLocal.current.has(thread.id)) hide(sid);
           patch(thread.id, (t) => ({ ...t, sessionId: sid }));
         }
         const res = await sendMessage(sessionId, userMsg.content);
@@ -175,7 +199,7 @@ export function useChats(userId: string) {
         });
       }
     },
-    [patch],
+    [patch, hide],
   );
 
   const send = useCallback(
@@ -194,6 +218,7 @@ export function useChats(userId: string) {
           messages: [userMsg],
           createdAt: now,
           updatedAt: now,
+          folderId: null,
         };
         const created = thread;
         setThreads((ts) => [created, ...ts]);
@@ -224,6 +249,49 @@ export function useChats(userId: string) {
     [threads, activeId, patch, runTurn],
   );
 
+  // ── Folders and deleting (all client-side) ──────────────────────────────
+
+  /** Creates an empty folder and returns its id. */
+  const createFolder = useCallback((name: string) => {
+    const folder: Folder = { id: uid(), name: name.trim() || "New folder", createdAt: Date.now() };
+    setFolders((fs) => [...fs, folder]);
+    return folder.id;
+  }, []);
+
+  const renameFolder = useCallback((id: string, name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setFolders((fs) => fs.map((f) => (f.id === id ? { ...f, name: trimmed } : f)));
+  }, []);
+
+  /** Removes the folder; its chats go back to the main list, none are deleted. */
+  const deleteFolder = useCallback((id: string) => {
+    setFolders((fs) => fs.filter((f) => f.id !== id));
+    setThreads((ts) => ts.map((t) => (t.folderId === id ? { ...t, folderId: null } : t)));
+  }, []);
+
+  /** Files a chat in a folder, or back in the main list with `null`. */
+  const moveThread = useCallback(
+    (threadId: string, folderId: string | null) => patch(threadId, (t) => ({ ...t, folderId })),
+    [patch],
+  );
+
+  /**
+   * Removes a chat from this user's list. The backend keeps the conversation;
+   * its session id is remembered so the server's list does not restore it.
+   */
+  const deleteThread = useCallback(
+    (id: string) => {
+      const thread = threads.find((t) => t.id === id);
+      if (!thread) return;
+      if (thread.sessionId) hide(thread.sessionId);
+      else deletedLocal.current.add(id);
+      setThreads((ts) => ts.filter((t) => t.id !== id));
+      setActiveId((cur) => (cur === id ? null : cur));
+    },
+    [threads, hide],
+  );
+
   const sorted = [...threads].sort((a, b) => b.updatedAt - a.updatedAt);
   const active = threads.find((t) => t.id === activeId) ?? null;
 
@@ -238,5 +306,11 @@ export function useChats(userId: string) {
     newChat: () => setActiveId(null),
     send,
     retry,
+    folders,
+    createFolder,
+    renameFolder,
+    deleteFolder,
+    moveThread,
+    deleteThread,
   };
 }

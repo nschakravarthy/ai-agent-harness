@@ -23,6 +23,9 @@ services:
     environment:
       - ANTHROPIC_API_KEY
       - SECRET_KEY
+      # web_search / image_search. Unset, the app still starts; a search
+      # then fails with "TAVILY_API_KEY is not set".
+      - TAVILY_API_KEY
     ports:
       - "8000:8000"
     depends_on:

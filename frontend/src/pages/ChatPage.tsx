@@ -26,6 +26,12 @@ export default function ChatPage() {
           close();
         }}
         onLogout={logout}
+        folders={chats.folders}
+        onCreateFolder={chats.createFolder}
+        onRenameFolder={chats.renameFolder}
+        onDeleteFolder={chats.deleteFolder}
+        onMoveThread={chats.moveThread}
+        onDeleteThread={chats.deleteThread}
       />
       <div className="scrim" onClick={close} aria-hidden />
       <ChatWindow

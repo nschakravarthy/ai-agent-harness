@@ -93,4 +93,13 @@ export interface Thread {
   messages: ChatMessage[];
   createdAt: number;
   updatedAt: number;
+  /** The sidebar folder it is filed in; absent or null = the main list. Client-side only. */
+  folderId?: string | null;
+}
+
+/** A sidebar folder. Kept in localStorage only; the backend knows nothing of folders. */
+export interface Folder {
+  id: string;
+  name: string;
+  createdAt: number;
 }

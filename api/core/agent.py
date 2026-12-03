@@ -7,7 +7,8 @@ Two deliberate decisions live here, and both are about blast radius.
    Anthropic client per request opens a new connection pool each time; the
    registry rebuilds the same schemas on every message for nothing.
 
-2. The registry holds `calc` and nothing else. See the comment on it.
+2. The registry holds `calc`, `web_search` and `image_search`. The two
+   search tools reach the internet; their output is fenced as untrusted.
 """
 from __future__ import annotations
 

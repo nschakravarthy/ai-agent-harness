@@ -77,3 +77,46 @@ export const CheckIcon = (p: P) => (
     <path d="M5 12.5l4.5 4.5L19 7" />
   </Svg>
 );
+
+export const FolderIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6l2 2.2h7.4a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
+  </Svg>
+);
+
+export const FolderPlusIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6l2 2.2h7.4a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
+    <path d="M12 11v5M9.5 13.5h5" />
+  </Svg>
+);
+
+export const ChevronIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M9 6l6 6-6 6" />
+  </Svg>
+);
+
+export const MoreIcon = (p: P) => (
+  <Svg {...p} strokeWidth={2.6}>
+    <path d="M6 12h.01M12 12h.01M18 12h.01" />
+  </Svg>
+);
+
+export const PencilIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+  </Svg>
+);
+
+export const TrashIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7" />
+  </Svg>
+);
+
+export const InboxIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M4 13l2.5-7.5h11L20 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 13h4.5l1 2.5h5l1-2.5H20" />
+  </Svg>
+);
