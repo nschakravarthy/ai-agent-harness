@@ -13,7 +13,7 @@ import pytest
 
 from harness.tools import web
 from harness.tools.registry import ToolRegistry
-from harness.tools.web import web_search
+from harness.tools.web import web_search, image_search
 
 
 def hit(title="Example", url="https://example.com", content="A snippet."):
@@ -195,3 +195,104 @@ def test_the_schema_offers_query_and_a_bounded_max_results():
 
 def test_the_side_effects_say_read_and_network():
     assert web_search.side_effects == frozenset({"read", "network"})
+
+# ── image_search ─────────────────────────────────────────────────────────
+
+IMAGES = ["https://img.test/one.jpg", "https://img.test/two.jpg",
+          "https://img.test/three.jpg", "https://img.test/four.jpg",
+          "https://img.test/five.jpg"]
+
+
+def test_image_search_asks_tavily_for_images(monkeypatch):
+    sent: list[httpx.Request] = []
+    monkeypatch.setattr(web, "_client",
+                        fake(body={"images": IMAGES}, capture=sent))
+
+    image_search.run(query="maine coon cat")
+
+    body = json.loads(sent[0].content)
+    assert body["include_images"] is True
+    assert body["include_image_descriptions"] is False
+
+
+def test_images_come_back_as_markdown(monkeypatch):
+    monkeypatch.setattr(web, "_client", fake(body={"images": IMAGES}))
+
+    out = image_search.run(query="maine coon cat")
+
+    assert "![maine coon cat](https://img.test/one.jpg)" in out
+    # Three by default, not all five.
+    assert out.count("![") == 3
+
+
+def test_the_model_is_told_to_copy_the_lines_verbatim(monkeypatch):
+    monkeypatch.setattr(web, "_client", fake(body={"images": IMAGES}))
+    assert "exactly as written" in image_search.run(query="q")
+
+
+def test_a_smaller_count_is_honoured(monkeypatch):
+    monkeypatch.setattr(web, "_client", fake(body={"images": IMAGES}))
+    assert image_search.run(query="q", max_results=1).count("![") == 1
+
+
+def test_a_model_asking_for_more_than_four_is_clamped(monkeypatch):
+    monkeypatch.setattr(web, "_client", fake(body={"images": IMAGES}))
+    assert image_search.run(query="q", max_results=99).count("![") == 4
+
+
+def test_the_dict_shape_of_images_is_also_read(monkeypatch):
+    # What Tavily returns when include_image_descriptions is on. Handled so
+    # flipping that flag later is not a KeyError in production.
+    monkeypatch.setattr(web, "_client", fake(body={"images": [
+        {"url": "https://img.test/a.jpg", "description": "a cat"}]}))
+    assert "https://img.test/a.jpg" in image_search.run(query="q")
+
+
+def test_a_non_http_url_is_dropped(monkeypatch):
+    # A data: or javascript: URL has no business being interpolated into a
+    # page, and is not a fetchable image either way.
+    monkeypatch.setattr(web, "_client", fake(body={"images": [
+        "javascript:alert(1)", "data:image/png;base64,AAAA",
+        "https://img.test/ok.jpg"]}))
+
+    out = image_search.run(query="q")
+
+    assert out.count("![") == 1
+    assert "https://img.test/ok.jpg" in out
+
+
+def test_brackets_in_the_query_cannot_break_the_markdown(monkeypatch):
+    # Unbalanced brackets in alt text would corrupt the image syntax and
+    # the picture would not render.
+    monkeypatch.setattr(web, "_client", fake(
+        body={"images": ["https://img.test/a.jpg"]}))
+
+    out = image_search.run(query="cat [big] ]evil[")
+
+    assert out.count("![") == 1
+    assert "![cat big evil](https://img.test/a.jpg)" in out
+
+
+def test_no_images_says_so_plainly(monkeypatch):
+    monkeypatch.setattr(web, "_client", fake(body={"images": []}))
+    assert image_search.run(query="zzz") == 'No images found for "zzz".'
+
+
+def test_a_missing_images_key_is_not_a_crash(monkeypatch):
+    monkeypatch.setattr(web, "_client", fake(body={"results": [hit()]}))
+    assert "No images found" in image_search.run(query="q")
+
+
+def test_image_search_failures_reach_the_model_as_a_result(monkeypatch):
+    monkeypatch.setattr(web, "_client", fake(status=429, body={}))
+    registry = ToolRegistry(tools=[image_search])
+
+    result = registry.dispatch("image_search", {"query": "q"}, "c1")
+
+    assert result.is_error
+    assert "rate limit" in result.content
+
+
+def test_the_two_search_tools_have_different_names():
+    registry = ToolRegistry(tools=[web_search, image_search])
+    assert sorted(registry.tools) == ["image_search", "web_search"]

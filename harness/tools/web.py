@@ -14,12 +14,12 @@ from harness.tools.decorator import tool
 
 _ENDPOINT = "https://api.tavily.com/search"
 
-#: Per-snippet and whole-result caps. Five results at these limits is
-#: roughly 800 tokens — and that is 800 tokens re-sent on every later turn
-#: of the run, not once. A tool that returns a whole page looks free at the
-#: moment you call it and is anything but.
+#: Per-snippet and whole-result caps. 
 _MAX_SNIPPET_CHARS = 500
 _MAX_TOTAL_CHARS = 4000
+
+# Number of images to return
+_MAX_IMAGES = 4
 
 #: A hung search holds a threadpool worker for as long as it hangs, and the
 #: whole HTTP request with it. Ten seconds is long enough for a slow index
@@ -77,6 +77,21 @@ def _format(query: str, results: list[dict[str, Any]]) -> str:
         out = out[:_MAX_TOTAL_CHARS].rstrip() + "…\n</search_results>"
     return out
 
+def _image_urls(payload: dict[str, Any]) -> list[str]:
+    """URLs out of Tavily's `images`, whichever shape it arrives in.
+
+    With include_image_descriptions off it is a list of strings; with it on,
+    a list of dicts. Both are handled because the flag is one edit away and
+    a KeyError in a tool is a wasted turn.
+    """
+    urls: list[str] = []
+    for item in payload.get("images") or []:
+        url = item if isinstance(item, str) else (item or {}).get("url")
+        # Only http(s). A data: or javascript: URL has no business being
+        # interpolated into a page, and nothing else is a fetchable image.
+        if isinstance(url, str) and url.startswith(("http://", "https://")):
+            urls.append(url)
+    return urls
 
 @tool(side_effects={"read", "network"})
 def web_search(
@@ -116,3 +131,50 @@ def web_search(
         raise RuntimeError(f"Tavily returned {response.status_code}")
 
     return _format(query, response.json().get("results") or [])
+
+@tool(side_effects={"read", "network"})
+def image_search(
+    query: str,
+    max_results: Annotated[int, Field(ge=1, le=_MAX_IMAGES)] = 3,
+) -> str:
+    """Find pictures of something so the user can see them.
+
+    Use this whenever the user asks to see, show, or look at something.
+    Copy the markdown image lines into your reply exactly as given — that
+    is what makes the pictures appear. Do not invent image URLs; they only
+    work if they came from this tool.
+    """
+    response = _client().post(
+        _ENDPOINT,
+        headers={"Authorization": f"Bearer {_require_key()}"},
+        json={
+            "query": query,
+            "max_results": 5,
+            "search_depth": "basic",
+            "include_images": True,
+            # Off deliberately: a description is text a stranger's page
+            # influenced, and alt text from the query is both safer and
+            # more useful to a screen reader.
+            "include_image_descriptions": False,
+            "include_answer": False,
+            "include_raw_content": False,
+        },
+    )
+
+    if response.status_code == 401:
+        raise RuntimeError("Tavily rejected the key; check TAVILY_API_KEY")
+    if response.status_code == 429:
+        raise RuntimeError("Tavily rate limit reached; try again shortly")
+    if response.status_code >= 400:
+        raise RuntimeError(f"Tavily returned {response.status_code}")
+
+    urls = _image_urls(response.json())[:min(max_results, _MAX_IMAGES)]
+    if not urls:
+        return f'No images found for "{query}".'
+
+    alt = query.replace("]", "").replace("[", "")
+    lines = [f"![{alt}]({url})" for url in urls]
+    return (
+        f"{len(lines)} image(s) for \"{query}\". Include these lines in "
+        "your reply exactly as written:\n" + "\n".join(lines)
+    )
