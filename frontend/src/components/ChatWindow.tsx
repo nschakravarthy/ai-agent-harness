@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
+import Markdown from "react-markdown";
+import type { Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
 import type { Thread } from "../types";
 import BotMark from "./BotMark";
 import { CheckIcon, CopyIcon, MenuIcon, NewChatIcon, SendIcon, SparkleIcon } from "./Icons";
@@ -17,7 +20,27 @@ interface Props {
   onOpenSidebar: () => void;
 }
 
-const timeOf = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+// Links leave the app in a new tab; images load lazily and can't overflow the bubble.
+// react-markdown ignores raw HTML by default, so model output can't inject markup.
+const markdownComponents: Components = {
+  a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" />,
+  // Search results point at other people's sites, many of which refuse hotlinked
+  // requests carrying a foreign Referer. Sending none gets past most of them; any
+  // that still fail are hidden rather than left as a broken-image icon.
+  img: ({ node: _node, alt, ...props }) => (
+    <img
+      {...props}
+      alt={alt ?? ""}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={(e) => {
+        e.currentTarget.style.display = "none";
+      }}
+    />
+  ),
+};
+
+const timeOf =(ts: number) => new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
 export default function ChatWindow({
   thread,
@@ -113,7 +136,15 @@ export default function ChatWindow({
                 {m.role === "assistant" ? <BotMark size={22} /> : initial}
               </div>
               <div className="msg-body">
-                <div className="bubble">{m.content}</div>
+                {m.role === "assistant" ? (
+                  <div className="bubble markdown">
+                    <Markdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                      {m.content}
+                    </Markdown>
+                  </div>
+                ) : (
+                  <div className="bubble">{m.content}</div>
+                )}
                 <div className="meta">
                   {m.role === "assistant" && (
                     <button
