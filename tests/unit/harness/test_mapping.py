@@ -46,7 +46,7 @@ def test_a_text_row_becomes_a_text_message():
 
 
 def test_a_tool_call_row_round_trips_through_json():
-    m = row_to_message(row(role="assistant", blocks=[
+    m = row_to_message(row(role="agent", blocks=[
         {"kind": "tool_call", "id": "t1", "name": "calc",
          "args": {"expression": "2+2"}}]))
     assert m.blocks[0].kind == "tool_call"
@@ -61,7 +61,7 @@ def test_a_tool_result_row_keeps_its_error_flag():
 
 
 def test_a_row_with_several_blocks_keeps_their_order():
-    m = row_to_message(row(role="assistant", blocks=[
+    m = row_to_message(row(role="agent", blocks=[
         {"kind": "tool_call", "id": "a", "name": "calc", "args": {}},
         {"kind": "tool_call", "id": "b", "name": "calc", "args": {}}]))
     assert [b.id for b in m.blocks] == ["a", "b"]
@@ -77,13 +77,21 @@ def test_a_row_with_no_blocks_falls_back_to_the_content_column():
 
 def test_an_empty_blocks_list_also_falls_back():
     # [] is falsy, so it takes the same path as NULL. Deliberate: a row with
-    # no blocks has nothing to validate either way.
+    # no blocks has nothing to validate either way. This is the real case —
+    # the column is NOT NULL DEFAULT '[]'.
     m = row_to_message(row(blocks=[], content="still here"))
     assert m.blocks[0].text == "still here"
 
 
-def test_a_legacy_agent_role_maps_to_assistant():
+def test_the_tables_agent_role_reads_as_assistant():
+    # The table's word for the model's turn is "agent".
     assert row_to_message(row(role="agent", content="hi")).role == "assistant"
+
+
+def test_an_assistant_spelling_also_reads():
+    # Rows may exist either way, so both spellings load.
+    assert row_to_message(
+        row(role="assistant", content="hi")).role == "assistant"
 
 
 def test_an_unknown_role_is_refused():
@@ -108,13 +116,13 @@ def test_a_uuid_primary_key_becomes_a_string():
 
 def test_an_enum_role_column_is_unwrapped():
     # role is declared as a str-backed enum, so the ORM hands back the
-    # member, not the string.
+    # member, not the string. Member names are irrelevant; values are read.
     from enum import Enum
 
     class MessageRole(str, Enum):
-        ASSISTANT = "assistant"
+        agent = "agent"
 
-    m = row_to_message(row(role=MessageRole.ASSISTANT, content="hi"))
+    m = row_to_message(row(role=MessageRole.agent, content="hi"))
     assert m.role == "assistant"
 
 
@@ -133,7 +141,7 @@ def test_a_bad_block_shape_fails_loudly():
 
 def test_rows_become_a_transcript_in_the_order_given():
     t = rows_to_transcript([row(message_id="1", content="one"),
-                            row(message_id="2", role="assistant",
+                            row(message_id="2", role="agent",
                                 content="two")])
     assert [m.blocks[0].text for m in t.messages] == ["one", "two"]
 
@@ -205,6 +213,17 @@ def test_the_blocks_column_is_json_safe():
     assert r["blocks"] == [{"kind": "text", "text": "hi"}]
 
 
+def test_an_assistant_message_is_written_as_the_tables_agent_role():
+    # MessageRole has no "assistant" member, so emitting that string would
+    # raise ValueError the moment the service builds the enum.
+    r = message_to_row(Message.assistant_text("hi"), "s1", 0)
+    assert r["role"] == "agent"
+
+
+def test_a_user_message_keeps_its_role():
+    assert message_to_row(Message.user_text("hi"), "s1", 0)["role"] == "user"
+
+
 def test_the_content_column_is_filled_for_anything_reading_only_text():
     r = message_to_row(
         Message.assistant_tool_call(ToolCall(id="t1", name="calc", args={})),
@@ -213,6 +232,7 @@ def test_the_content_column_is_filled_for_anything_reading_only_text():
 
 
 def test_a_row_round_trips_back_to_an_equal_message():
+    # Through "agent" and back to "assistant" without losing anything.
     original = Message.assistant_tool_call(
         ToolCall(id="t1", name="calc", args={"expression": "2+2"}))
     reloaded = row_to_message(SimpleNamespace(

@@ -36,11 +36,16 @@ _ID_FIELD = "message_id"
 #: into a validation error on load rather than a readable conversation.
 _ROLE_FROM_DB: dict[str, Role] = {
     "user": "user",
-    "assistant": "assistant",
     "agent": "assistant",
+    "assistant": "assistant",
     "system": "system",
 }
 
+_ROLE_TO_DB: dict[Role, str] = {
+    "user": "user",
+    "assistant": "agent",
+    "system": "system",
+}
 
 # ── reading: rows -> Transcript ──────────────────────────────────────────
 
@@ -123,7 +128,7 @@ def message_to_row(message: Message, session_id: Any,
     return {
         _ID_FIELD: message.id,
         "session_id": session_id,
-        "role": message.role,
+        "role": _ROLE_TO_DB[message.role],
         "content": render_content(message.blocks),
         # mode="json" so datetimes and enums become JSON-safe primitives.
         # The raw model_dump would hand the driver a datetime object inside

@@ -7,6 +7,8 @@ import { CheckIcon, CopyIcon, MenuIcon, NewChatIcon, SendIcon, SparkleIcon } fro
 interface Props {
   thread: Thread | null;
   pending: boolean;
+  /** The thread's history is being fetched. */
+  loading: boolean;
   notice: string | null;
   email: string;
   onSend: (text: string) => void;
@@ -20,6 +22,7 @@ const timeOf = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: "nume
 export default function ChatWindow({
   thread,
   pending,
+  loading,
   notice,
   email,
   onSend,
@@ -86,10 +89,12 @@ export default function ChatWindow({
         </button>
       </header>
 
-      {notice && <div className="notice">Couldn't load chats from the server: {notice}</div>}
+      {notice && <div className="notice">Couldn't load from the server: {notice}</div>}
 
       <div className="messages" aria-live="polite">
-        {messages.length === 0 ? (
+        {messages.length === 0 && loading ? (
+          <p className="muted history-loading">Loading conversation…</p>
+        ) : messages.length === 0 ? (
           <div className="welcome">
             <div className="bot-hero">
               <BotMark size={148} badge blink />

@@ -1,6 +1,7 @@
 // Shapes mirrored from the backend. Keep in sync with:
 //   api/user/schemas.py          (UserCreate, UserResponse, RefreshTokenResponse)
-//   api/conversation/schemas.py  (SessionResponse, ChatRequest, ChatResponse)
+//   api/conversation/schemas.py  (SessionResponse, ChatRequest, ChatResponse,
+//                                 MessageOut, SessionSummary)
 
 export interface UserCreate {
   email: string;
@@ -31,9 +32,32 @@ export interface ChatRequest {
   message: string;
 }
 
+/**
+ * One stored message. Branch on `kind`, not `role`: a tool result is stored
+ * with role "user", and must not be shown as something the person typed.
+ */
+export interface MessageOut {
+  message_id: string;
+  role: "user" | "agent" | "assistant" | "system";
+  kind: "text" | "tool_call" | "tool_result";
+  content: string;
+  position: number;
+  created_at: string; // ISO 8601
+}
+
 export interface ChatResponse {
   session_id: string;
   reply: string | null;
+  /** Every row the turn stored, oldest first. */
+  messages: MessageOut[];
+}
+
+/** One conversation in `GET /conversation/sessions`, newest first. */
+export interface SessionSummary {
+  session_id: string;
+  title: string;
+  created_at: string; // ISO 8601
+  updated_at: string; // ISO 8601, the newest message's time
 }
 
 // ── Client-side only ────────────────────────────────────────────────────

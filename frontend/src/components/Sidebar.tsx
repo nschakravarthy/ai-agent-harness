@@ -1,6 +1,6 @@
 import type { Thread } from "../types";
 import BotMark from "./BotMark";
-import { CloseIcon, LogoutIcon, PlusIcon } from "./Icons";
+import { LogoutIcon, PlusIcon } from "./Icons";
 
 interface Props {
   email: string;
@@ -8,7 +8,6 @@ interface Props {
   activeId: string | null;
   onNewChat: () => void;
   onSelect: (id: string) => void;
-  onDelete: (id: string) => void;
   onLogout: () => void;
 }
 
@@ -27,7 +26,6 @@ export default function Sidebar({
   activeId,
   onNewChat,
   onSelect,
-  onDelete,
   onLogout,
 }: Props) {
   const groups: { label: string; items: Thread[] }[] = [];
@@ -60,14 +58,6 @@ export default function Sidebar({
                 <li key={t.id} className={t.id === activeId ? "active" : ""}>
                   <button className="thread" onClick={() => onSelect(t.id)} title={t.title}>
                     {t.title}
-                  </button>
-                  <button
-                    className="thread-delete"
-                    aria-label={`Delete "${t.title}"`}
-                    title="Delete chat"
-                    onClick={() => onDelete(t.id)}
-                  >
-                    <CloseIcon />
                   </button>
                 </li>
               ))}

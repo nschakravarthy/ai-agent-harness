@@ -1,6 +1,5 @@
 from fastapi import HTTPException
-from sqlalchemy import select
-from sqlmodel import col
+from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from api.user.models import User
@@ -13,8 +12,8 @@ async def create_user(data: UserCreate, session: AsyncSession):
     ).where(
         col(User.email) == data.email
     )
-    results = await session.execute(statement=statement)
-    db_user = results.scalar_one_or_none()
+    results = await session.exec(statement)
+    db_user = results.first()
     if db_user:
         raise HTTPException(status_code=400, detail="Username already registered")
     hashed_password = get_password_hash(data.password)
@@ -36,8 +35,8 @@ async def login_user(data: UserCreate, session: AsyncSession):
     ).where(
         col(User.email) == data.email
     )
-    results = await session.execute(statement=statement)
-    db_user = results.scalar_one_or_none()
+    results = await session.exec(statement)
+    db_user = results.first()
     if not db_user:
         raise HTTPException(status_code=400, detail="User is not registered")
     hashed_password = db_user.hashed_password

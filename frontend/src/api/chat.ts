@@ -1,5 +1,5 @@
-import type { ChatResponse, SessionResponse, Thread } from "../types";
-import { ApiError, request } from "./client";
+import type { ChatMessage, ChatResponse, MessageOut, SessionResponse, SessionSummary } from "../types";
+import { request } from "./client";
 
 /** Creates a backend Session row; its id is the conversation's `x-session-id`. */
 export const createSession = () =>
@@ -12,19 +12,33 @@ export const sendMessage = (sessionId: string, message: string) =>
     headers: { "x-session-id": sessionId },
   });
 
+/** The user's conversations, newest first. Sessions with no messages are left out. */
+export const fetchSessions = () => request<SessionSummary[]>("/conversation/sessions");
+
+/** One conversation's history, as the chat window shows it. */
+export const fetchMessages = async (sessionId: string): Promise<ChatMessage[]> =>
+  toChatMessages(await request<MessageOut[]>(`/conversation/sessions/${sessionId}/messages`));
+
 /**
- * The thread list. There is no "list my conversations" endpoint yet, so this
- * probes `GET /user/chats` and falls back to the local cache on 404. Once the
- * route exists, map its response to `Thread[]` here and the sidebar will use
- * it with no other changes.
+ * Stored rows to what the live chat shows: each question and each turn's
+ * final answer.
+ *
+ * The rows also hold the tool traffic in between, which the chat never
+ * displays. Branching on `kind` rather than `role` matters here: tool results
+ * are stored with role "user". An assistant row followed by a tool result is
+ * one that called a tool; its text is a preamble, not the answer, and its
+ * `content` carries a "[called …]" rendering too, so it is skipped.
  */
-export async function fetchThreads(fallback: () => Thread[]): Promise<Thread[]> {
-  try {
-    return await request<Thread[]>("/user/chats");
-  } catch (err) {
-    if (err instanceof ApiError && (err.status === 404 || err.status === 405)) {
-      return fallback();
+export function toChatMessages(rows: MessageOut[]): ChatMessage[] {
+  const out: ChatMessage[] = [];
+  rows.forEach((row, i) => {
+    if (row.kind !== "text") return;
+    const base = { id: row.message_id, content: row.content, createdAt: Date.parse(row.created_at) };
+    if (row.role === "user") {
+      out.push({ ...base, role: "user" });
+    } else if (row.role === "agent" || row.role === "assistant") {
+      if (rows[i + 1]?.kind !== "tool_result") out.push({ ...base, role: "assistant" });
     }
-    throw err;
-  }
+  });
+  return out;
 }

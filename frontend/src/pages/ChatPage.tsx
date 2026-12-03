@@ -25,13 +25,13 @@ export default function ChatPage() {
           chats.select(id);
           close();
         }}
-        onDelete={chats.deleteThread}
         onLogout={logout}
       />
       <div className="scrim" onClick={close} aria-hidden />
       <ChatWindow
         thread={chats.active}
         pending={chats.isPending}
+        loading={chats.isLoading}
         notice={chats.loadError}
         email={session!.email}
         onSend={chats.send}

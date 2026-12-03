@@ -193,12 +193,6 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.92rem;
 }
 .thread-list li.active .thread { font-weight: 600; }
-.thread-delete {
-  display: grid; place-items: center; border: 0; background: none; padding: 6px 10px;
-  color: var(--fg-muted); font-size: 1rem; opacity: 0;
-}
-.thread-list li:hover .thread-delete, .thread-delete:focus-visible { opacity: 1; }
-.thread-delete:hover { color: var(--danger); }
 
 .sidebar-bottom {
   display: flex; align-items: center; gap: 10px; margin: 8px; padding: 10px;
@@ -236,6 +230,7 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
   gap: 14px; text-align: center; padding: 12px 0;
 }
 .welcome .pill-badge { margin-top: 4px; }
+.history-loading { margin-block: auto; text-align: center; }
 .welcome h2 {
   margin: 0; font-size: clamp(2rem, 4.5vw, 3rem); line-height: 1.12;
   letter-spacing: -0.03em; font-weight: 700; max-width: 12ch;
@@ -323,7 +318,6 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
   }
   .chat-header::before { display: none; }
   .chat-header .menu { display: inline-grid; }
-  .thread-delete { opacity: 1; }
   .msg-body { max-width: 86%; }
   .msg .avatar { display: none; }
   .composer-strip { display: none; }

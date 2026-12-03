@@ -25,9 +25,6 @@ class Session(TimestampModel, table = True):
 class MessageRole(str, Enum):
     user = "user"
     system = "system"
-    # The harness spells the model's role "assistant", which is also what both
-    # provider APIs use. `agent` is the older spelling; rows still carry it, so
-    # it stays readable but nothing new is written with it.
     agent = "agent"
     assistant = "assistant"
 
