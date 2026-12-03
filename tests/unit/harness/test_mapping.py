@@ -29,10 +29,12 @@ from harness.messages import (
 AT = datetime(2026, 12, 3, 8, 0, tzinfo=timezone.utc)
 
 
-def row(role="user", blocks=None, content="", id="r1", created_at=AT,
-        position=0):
-    return SimpleNamespace(id=id, role=role, blocks=blocks, content=content,
-                           created_at=created_at, position=position)
+def row(role="user", blocks=None, content="", message_id="r1",
+        created_at=AT, position=0):
+    """A row is anything with the right attributes. SimpleNamespace is one."""
+    return SimpleNamespace(message_id=message_id, role=role, blocks=blocks,
+                           content=content, created_at=created_at,
+                           position=position)
 
 
 # ── reading one row ──────────────────────────────────────────────────────
@@ -91,12 +93,32 @@ def test_an_unknown_role_is_refused():
 
 def test_the_stored_id_and_timestamp_are_kept():
     # A reloaded message is the same message, not a copy with a new identity.
-    m = row_to_message(row(id="row-42", content="hi"))
+    m = row_to_message(row(message_id="row-42", content="hi"))
     assert m.id == "row-42"
     assert m.created_at == AT
 
 
-def test_a_row_without_an_id_gets_a_generated_one():
+def test_a_uuid_primary_key_becomes_a_string():
+    # The column is a UUID; Message.id is a str. str() bridges them, and
+    # without it the id would not survive a round trip.
+    from uuid import UUID
+    key = UUID("0f2b9c7e-1d4a-4c8e-9f33-2b6d5a1c7e88")
+    assert row_to_message(row(message_id=key, content="hi")).id == str(key)
+
+
+def test_an_enum_role_column_is_unwrapped():
+    # role is declared as a str-backed enum, so the ORM hands back the
+    # member, not the string.
+    from enum import Enum
+
+    class MessageRole(str, Enum):
+        ASSISTANT = "assistant"
+
+    m = row_to_message(row(role=MessageRole.ASSISTANT, content="hi"))
+    assert m.role == "assistant"
+
+
+def test_a_row_without_a_primary_key_gets_a_generated_id():
     m = row_to_message(SimpleNamespace(role="user", content="hi"))
     assert m.id          # a uuid from the default_factory
     assert m.blocks[0].text == "hi"
@@ -110,8 +132,9 @@ def test_a_bad_block_shape_fails_loudly():
 # ── reading the whole conversation ───────────────────────────────────────
 
 def test_rows_become_a_transcript_in_the_order_given():
-    t = rows_to_transcript([row(id="1", content="one"),
-                            row(id="2", role="assistant", content="two")])
+    t = rows_to_transcript([row(message_id="1", content="one"),
+                            row(message_id="2", role="assistant",
+                                content="two")])
     assert [m.blocks[0].text for m in t.messages] == ["one", "two"]
 
 
@@ -168,11 +191,11 @@ def test_no_blocks_renders_as_an_empty_string():
 def test_a_row_carries_every_column_the_table_needs():
     m = Message.user_text("hello")
     r = message_to_row(m, session_id="s1", position=7)
-    assert set(r) == {"id", "session_id", "role", "content", "blocks",
+    assert set(r) == {"message_id", "session_id", "role", "content", "blocks",
                       "position", "created_at"}
     assert r["session_id"] == "s1"
     assert r["position"] == 7
-    assert r["id"] == m.id
+    assert r["message_id"] == m.id
 
 
 def test_the_blocks_column_is_json_safe():

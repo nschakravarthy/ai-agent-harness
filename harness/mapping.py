@@ -1,9 +1,21 @@
-"""
-Transformations between the Transcript and database rows.
+# src/harness/mapping.py
+"""Database rows ⇄ Transcript, with no database in sight.
+
+This module imports no SQLAlchemy, no FastAPI, nothing from your API. It
+moves between a Transcript and plain dicts and row-shaped objects, and that
+is all. Two reasons it is worth the discipline:
+
+  * it is testable in milliseconds with SimpleNamespace, no Postgres
+  * swapping the store later touches the service, not this file
+
+So `message_to_row` hands back a dict of column values rather than an ORM
+object. The caller does `MessageModel(**message_to_row(...))` with whatever
+model it owns.
 """
 from __future__ import annotations
 
 from typing import Any
+
 from pydantic import TypeAdapter
 
 from harness.messages import Block, Message, Role, TextBlock, Transcript
@@ -13,6 +25,11 @@ from harness.messages import Block, Message, Role, TextBlock, Transcript
 # how you get `Block`'s discriminator applied to loose data. Built once at
 # import: constructing one per row is measurably slower.
 _BLOCKS = TypeAdapter(list[Block])
+
+#: The primary-key column on the messages table. Named once, used in both
+#: directions, so a schema that calls it something else is a one-line change
+#: rather than a hunt.
+_ID_FIELD = "message_id"
 
 #: Roles as the database spells them, mapped to ours. "agent" is here
 #: because an earlier schema used it; dropping the entry would turn old rows
@@ -41,7 +58,11 @@ def row_to_message(row: Any) -> Message:
     else:
         blocks = [TextBlock(text=getattr(row, "content", "") or "")]
 
-    db_role = getattr(row, "role", "user")
+    # `.value` unwraps a str-backed enum column; a plain string passes
+    # through unchanged. The table stores VARCHAR either way, but the ORM
+    # hands back whichever the model declares.
+    raw_role = getattr(row, "role", "user")
+    db_role = getattr(raw_role, "value", raw_role)
     role = _ROLE_FROM_DB.get(db_role)
     if role is None:
         raise ValueError(f"unknown role in row: {db_role!r}")
@@ -49,8 +70,10 @@ def row_to_message(row: Any) -> Message:
     kwargs: dict[str, Any] = {"role": role, "blocks": blocks}
     # Keep the stored id and timestamp when the row has them, so a reloaded
     # message is the same message and not a copy with a fresh identity.
-    if getattr(row, "id", None) is not None:
-        kwargs["id"] = str(row.id)
+    # str() because the column is a UUID and Message.id is a string.
+    row_id = getattr(row, _ID_FIELD, None)
+    if row_id is not None:
+        kwargs["id"] = str(row_id)
     if getattr(row, "created_at", None) is not None:
         kwargs["created_at"] = row.created_at
     return Message(**kwargs)
@@ -98,7 +121,7 @@ def message_to_row(message: Message, session_id: Any,
     microsecond.
     """
     return {
-        "id": message.id,
+        _ID_FIELD: message.id,
         "session_id": session_id,
         "role": message.role,
         "content": render_content(message.blocks),
