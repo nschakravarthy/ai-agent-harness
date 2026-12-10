@@ -79,6 +79,16 @@ export interface ChatMessage {
   createdAt: number;
   /** Set when the turn failed; the message can be retried. */
   error?: string;
+  /** The server's failure kind, when the turn failed mid-stream (see StreamError). */
+  errorKind?: string;
+  /** An assistant reply still arriving over the stream. */
+  streaming?: boolean;
+  /** The tool running right now, while streaming. */
+  activity?: string;
+  /** The stream ended without confirming the reply was stored. */
+  warning?: string;
+  /** The reply hit the length limit and stops mid-thought. */
+  truncated?: boolean;
 }
 
 /**

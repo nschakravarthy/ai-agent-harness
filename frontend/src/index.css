@@ -339,6 +339,14 @@ li:hover > .row-menu-btn, .folder-row:hover > .row-menu-btn,
 }
 .meta-btn:hover { background: var(--surface); color: var(--fg); }
 .msg-error { margin-top: 4px; font-size: 0.85rem; color: var(--danger); }
+.msg-warning { margin-top: 4px; font-size: 0.85rem; color: var(--fg-muted); font-style: italic; }
+.tool-chip {
+  align-self: flex-start; margin-top: 6px; padding: 4px 12px;
+  border-radius: 999px; font-size: 0.8rem;
+  background: var(--accent-soft); color: var(--accent-soft-fg);
+  animation: pulse 1.4s infinite ease-in-out;
+}
+@keyframes pulse { 50% { opacity: 0.55; } }
 
 .typing { display: flex; gap: 5px; padding: 16px 18px !important; }
 .typing span {

@@ -40,3 +40,7 @@ def get_provider() -> AnthropicProvider:
 @lru_cache(maxsize=1)
 def get_registry() -> ToolRegistry:
     return ToolRegistry(tools=[calc, web_search, image_search])
+
+@lru_cache(maxsize=1)
+def get_async_provider() -> AnthropicProvider:
+    return AnthropicProvider()

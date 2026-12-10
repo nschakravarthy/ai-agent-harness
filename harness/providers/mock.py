@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import json
+from collections.abc import AsyncIterator
+
 from harness.messages import Transcript
 from harness.providers.base import ProviderResponse
+from harness.providers.events import StreamEvent, TextDelta, ToolArgsDelta, ToolUseStart, Usage
 
 class MockProvider:
     """
@@ -34,3 +38,30 @@ class MockProvider:
         response = self._responses[self._index]
         self._index+=1
         return response
+    
+    async def astream(self, transcript: Transcript,
+                      tools: list[dict]) -> AsyncIterator[StreamEvent]:
+        """The scripted response, taken apart into events.
+
+        Deliberately derived from the same ProviderResponse the sync path
+        replays, rather than scripted separately. One script drives both
+        paths, so a test cannot pass on one and fail on the other — and
+        feeding it back through accumulate must reproduce the response it
+        came from.
+        """
+        response = self.complete(transcript, tools)
+        if response.input_tokens:
+            yield Usage(input_tokens=response.input_tokens)
+        if response.text:
+            # Split into several deltas so a consumer that assumes one
+            # chunk per turn fails here rather than in production.
+            for i in range(0, len(response.text), 8):
+                yield TextDelta(text=response.text[i:i + 8])
+        for ref in response.tool_calls:
+            yield ToolUseStart(id=ref.id, name=ref.name)
+            raw = json.dumps(ref.args)
+            mid = len(raw) // 2
+            yield ToolArgsDelta(id=ref.id, partial_json=raw[:mid])
+            yield ToolArgsDelta(id=ref.id, partial_json=raw[mid:])
+        if response.output_tokens:
+            yield Usage(output_tokens=response.output_tokens)

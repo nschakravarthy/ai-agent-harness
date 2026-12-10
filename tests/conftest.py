@@ -2,7 +2,7 @@
 
     tests/unit/         one module at a time, nothing external
     tests/integration/  several components together; may need a database
-    tests/e2e/          real HTTP against a running server
+    tests/e2e/          the app through its HTTP interface
 
 So `pytest -m unit` is the fast loop before every commit, and the slower
 tiers only run when the services they need are up.

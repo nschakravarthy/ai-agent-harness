@@ -77,7 +77,12 @@ function refreshTokens(): Promise<boolean> {
   return refreshing;
 }
 
-export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+/**
+ * Sends one authenticated request and returns the raw Response once it is
+ * known to be OK: auth header, one refresh-and-retry on 401, and non-2xx
+ * turned into an ApiError. The body is left unread, so a caller can stream it.
+ */
+export async function fetchOk(path: string, opts: RequestOptions = {}): Promise<Response> {
   const { method = "GET", body, headers = {}, auth = true } = opts;
 
   const send = () => {
@@ -111,6 +116,11 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   }
 
   if (!res.ok) throw new ApiError(res.status, await errorMessage(res));
+  return res;
+}
+
+export async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+  const res = await fetchOk(path, opts);
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }

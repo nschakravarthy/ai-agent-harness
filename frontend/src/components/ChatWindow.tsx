@@ -59,10 +59,16 @@ export default function ChatWindow({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const messages = thread?.messages ?? [];
   const initial = email.trim().charAt(0).toUpperCase() || "?";
+  const last = messages[messages.length - 1];
+  // A streaming reply shows its own progress, so the separate "thinking"
+  // bubble is only for the gap before it appears. `pending` also guards
+  // against a `streaming` flag left in the cache by a tab closed mid-reply.
+  const live = (m: (typeof messages)[number]) => pending && !!m.streaming;
+  const lastIsLive = !!last && live(last);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages.length, pending]);
+  }, [messages.length, pending, last?.content.length, last?.activity]);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -136,7 +142,13 @@ export default function ChatWindow({
                 {m.role === "assistant" ? <BotMark size={22} /> : initial}
               </div>
               <div className="msg-body">
-                {m.role === "assistant" ? (
+                {m.role === "assistant" && live(m) && !m.content ? (
+                  <div className="bubble typing" aria-label="Otto is thinking">
+                    <span />
+                    <span />
+                    <span />
+                  </div>
+                ) : m.role === "assistant" ? (
                   <div className="bubble markdown">
                     <Markdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
                       {m.content}
@@ -145,8 +157,13 @@ export default function ChatWindow({
                 ) : (
                   <div className="bubble">{m.content}</div>
                 )}
+                {live(m) && m.activity && (
+                  <div className="tool-chip" role="status">
+                    Running {m.activity}…
+                  </div>
+                )}
                 <div className="meta">
-                  {m.role === "assistant" && (
+                  {m.role === "assistant" && !live(m) && (
                     <button
                       className="meta-btn"
                       onClick={() => copy(m.id, m.content)}
@@ -158,19 +175,37 @@ export default function ChatWindow({
                   )}
                   <time dateTime={new Date(m.createdAt).toISOString()}>{timeOf(m.createdAt)}</time>
                 </div>
+                {m.truncated && !live(m) && <div className="msg-warning">…reply was cut off</div>}
+                {m.warning && <div className="msg-warning">{m.warning}</div>}
                 {m.error && (
                   <div className="msg-error">
                     {m.error}{" "}
-                    <button className="link" onClick={() => onRetry(m.id)} disabled={pending}>
-                      Retry
-                    </button>
+                    {m.errorKind === "ContextTooLong" ? (
+                      // Retrying sends the same oversized transcript and fails
+                      // the same way; a new chat, with the message carried
+                      // over, is the only way forward.
+                      <button
+                        className="link"
+                        onClick={() => {
+                          onNewChat();
+                          setDraft(m.content);
+                        }}
+                        disabled={pending}
+                      >
+                        Start a new chat
+                      </button>
+                    ) : (
+                      <button className="link" onClick={() => onRetry(m.id)} disabled={pending}>
+                        Retry
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
             </div>
           ))
         )}
-        {pending && (
+        {pending && !lastIsLive && (
           <div className="msg assistant">
             <div className="avatar" aria-hidden>
               <BotMark size={22} />

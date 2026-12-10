@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createSession, fetchMessages, fetchSessions, sendMessage } from "../api/chat";
+import { createSession, fetchMessages, fetchSessions, StreamError, streamMessage } from "../api/chat";
 import { folderStore, hiddenStore, threadStore } from "../storage";
 import type { ChatMessage, Folder, SessionSummary, Thread } from "../types";
 
@@ -173,23 +173,60 @@ export function useChats(userId: string) {
           if (deletedLocal.current.has(thread.id)) hide(sid);
           patch(thread.id, (t) => ({ ...t, sessionId: sid }));
         }
-        const res = await sendMessage(sessionId, userMsg.content);
-        const reply: ChatMessage = {
-          id: uid(),
-          role: "assistant",
-          content: res.reply ?? NO_REPLY,
-          createdAt: Date.now(),
-        };
+        const replyId = uid();
+        const editReply = (fn: (m: ChatMessage) => ChatMessage) =>
+          patch(thread.id, (t) => ({
+            ...t,
+            messages: t.messages.map((m) => (m.id === replyId ? fn(m) : m)),
+          }));
         patch(thread.id, (t) => ({
           ...t,
-          messages: [...t.messages, reply],
-          updatedAt: Date.now(),
+          messages: [
+            ...t.messages,
+            { id: replyId, role: "assistant", content: "", createdAt: Date.now(), streaming: true },
+          ],
         }));
+
+        let afterTool = false;
+        try {
+          const { reply, saved } = await streamMessage(sessionId, userMsg.content, (ev) => {
+            if (ev.type === "text") {
+              // Text after a tool call starts a new paragraph, not mid-sentence.
+              const sep = afterTool ? "\n\n" : "";
+              afterTool = false;
+              editReply((m) => ({ ...m, content: m.content ? m.content + sep + ev.text : ev.text }));
+            } else if (ev.type === "tool_start") {
+              editReply((m) => ({ ...m, activity: ev.name }));
+            } else if (ev.type === "tool_end") {
+              afterTool = true;
+              editReply((m) => ({ ...m, activity: undefined }));
+            } else if (ev.type === "truncated") {
+              editReply((m) => ({ ...m, truncated: true }));
+            }
+          });
+          editReply((m) => ({
+            ...m,
+            // Once stored, show the final answer as a reload would (the stream
+            // also carried the preambles before tool calls). Unconfirmed,
+            // keep what was read and say it may be gone on reload.
+            content: saved ? (reply ?? NO_REPLY) : m.content || NO_REPLY,
+            streaming: false,
+            activity: undefined,
+            warning: saved ? undefined : "This reply may not have been saved.",
+          }));
+          patch(thread.id, (t) => ({ ...t, updatedAt: Date.now() }));
+        } catch (err) {
+          // Nothing was stored: drop the partial reply; the user message
+          // gets the error and a Retry below.
+          patch(thread.id, (t) => ({ ...t, messages: t.messages.filter((m) => m.id !== replyId) }));
+          throw err;
+        }
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
+        const errorKind = err instanceof StreamError ? err.kind : undefined;
         patch(thread.id, (t) => ({
           ...t,
-          messages: t.messages.map((m) => (m.id === userMsg.id ? { ...m, error: message } : m)),
+          messages: t.messages.map((m) => (m.id === userMsg.id ? { ...m, error: message, errorKind } : m)),
         }));
       } finally {
         setPending((p) => {
@@ -239,7 +276,7 @@ export function useChats(userId: string) {
       const thread = threads.find((t) => t.id === activeId);
       const msg = thread?.messages.find((m) => m.id === messageId);
       if (!thread || !msg) return;
-      const cleared = { ...msg, error: undefined };
+      const cleared = { ...msg, error: undefined, errorKind: undefined };
       patch(thread.id, (t) => ({
         ...t,
         messages: t.messages.map((m) => (m.id === messageId ? cleared : m)),
